@@ -1,0 +1,581 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================
+// ROLES
+// ============================================
+
+enum Role {
+  ADMIN
+  TRADER
+  CLIENT
+}
+
+// ============================================
+// AUTH & USER
+// ============================================
+
+model User {
+  id        String     @id @default(cuid())
+  email     String     @unique
+  password  String
+  name      String
+  role      Role
+  avatar    String?
+  phone     String?
+  isActive  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  // Relations
+  trader            Trader?
+  client            Client?
+  brokerAccounts    BrokerAccount[]
+  subscriptions     Subscription[]
+  copiedTrades      CopiedTrade[]
+  auditLogs         AuditLog[]
+  passwordResets    PasswordReset[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model PasswordReset {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  // Relations
+  user User @relation(fields: [email], references: [email], onDelete: Cascade)
+
+  @@index([email])
+  @@index([token])
+}
+
+// ============================================
+// TRADER
+// ============================================
+
+model Trader {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  bio          String?
+  experience   String? // e.g., "5 years", "Beginner"
+  basicPlanFee Float    @default(0)
+  proPlanFee   Float    @default(0)
+  premiumPlanFee Float  @default(0)
+  winRate      Float    @default(0)
+  totalTrades  Int      @default(0)
+  totalReturnPercentage Float @default(0)
+  isVerified   Boolean  @default(false)
+  rating       Float    @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  user                  User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  followers             Follower[]
+  tradeSignals          TradeSignal[]
+  copyTradeExecutions   CopyTradeExecution[]
+  signalExecutionLogs   SignalExecutionLog[]
+
+  @@index([userId])
+  @@index([winRate])
+  @@index([isVerified])
+}
+
+// ============================================
+// CLIENT
+// ============================================
+
+model Client {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  totalInvested   Float    @default(0)
+  totalReturns    Float    @default(0)
+  portfolioValue  Float    @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  user            User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brokerAccounts  BrokerAccount[]
+  subscriptions   Subscription[]
+  followers       Follower[]
+  copiedTrades    CopiedTrade[]
+  copyTradeExecutions CopyTradeExecution[]
+  copySettings    ClientCopySettings?
+
+  @@index([userId])
+}
+
+model ClientCopySettings {
+  id                String   @id @default(cuid())
+  clientId          String   @unique
+  autoCopyEnabled   Boolean  @default(false)
+  capitalAllocation Float    @default(100)
+  maxTradeAmount    Float    @default(0)
+  maxDailyLoss      Float    @default(0)
+  lastActivityAt    DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  client            Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+}
+
+// ============================================
+// BROKER ACCOUNTS
+// ============================================
+
+enum BrokerType {
+  ZERODHA
+  UPSTOX
+  ANGEL_ONE
+  DHAN
+  FYERS
+  FIVE_PAISA
+  ALICE_BLUE
+  KOTAK_NEO
+  ICICI_DIRECT
+  SHOONYA
+}
+
+model BrokerAccount {
+  id              String    @id @default(cuid())
+  userId          String
+  clientId        String?   // If client, store client ID for quick lookup
+  brokerType      BrokerType
+  brokerUserId    String    // Broker's user ID/login
+  apiKey          String?   // Encrypted
+  apiSecret       String?   // Encrypted
+  accessToken     String?   // Encrypted, with expiry
+  refreshToken    String?   // Encrypted
+  accountNumber   String?
+  balance         Float     @default(0)
+  isActive        Boolean   @default(true)
+  connectedAt     DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  user            User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client          Client?             @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  positions       Position[]
+  orders          Order[]
+  holdings        Holding[]
+  brokerSession   BrokerSession?
+  orderExecutions OrderExecution[]
+  copyTradeExecutions CopyTradeExecution[]
+  brokerSyncLogs  BrokerSyncLog[]
+
+  @@unique([userId, brokerType])
+  @@index([userId])
+  @@index([clientId])
+  @@index([brokerType])
+}
+
+// ============================================
+// FOLLOWERS
+// ============================================
+
+model Follower {
+  id                 String   @id @default(cuid())
+  traderId           String
+  clientId           String
+  status             String   @default("ACTIVE")
+  quantityMultiplier Float    @default(1)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @default(now()) @updatedAt
+
+  // Relations
+  trader    Trader   @relation(fields: [traderId], references: [id], onDelete: Cascade)
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([traderId, clientId])
+  @@index([traderId])
+  @@index([clientId])
+  @@index([status])
+}
+
+// ============================================
+// SUBSCRIPTIONS
+// ============================================
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+  EXPIRED
+}
+
+model Subscription {
+  id          String               @id @default(cuid())
+  userId      String
+  clientId    String
+  traderId    String?
+  planType    String // "BASIC", "PRO", "PREMIUM" - can be extended
+  monthlyFee  Float
+  status      SubscriptionStatus   @default(ACTIVE)
+  startDate   DateTime             @default(now())
+  endDate     DateTime?
+  renewalDate DateTime?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  // Relations
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client      Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([clientId])
+  @@index([status])
+}
+
+// ============================================
+// TRADE SIGNALS & COPY TRADING
+// ============================================
+
+enum SignalStatus {
+  ACTIVE
+  CLOSED
+  CANCELLED
+}
+
+enum OrderSide {
+  BUY
+  SELL
+}
+
+model TradeSignal {
+  id              String       @id @default(cuid())
+  traderId        String
+  symbol          String       // e.g., "RELIANCE"
+  side            OrderSide    // BUY or SELL
+  quantity        Int
+  limitPrice      Float?       // If market order, this is null
+  stopLoss        Float?
+  target          Float?
+  notes           String?
+  status          SignalStatus @default(ACTIVE)
+  createdAt       DateTime     @default(now())
+  closedAt        DateTime?
+  updatedAt       DateTime     @updatedAt
+
+  // Relations
+  trader              Trader                      @relation(fields: [traderId], references: [id], onDelete: Cascade)
+  copiedTrades        CopiedTrade[]
+  copyTradeExecutions CopyTradeExecution[]        @relation("CopyTradeExecutionToSignal")
+  signalExecutionLogs SignalExecutionLog[]         @relation("SignalExecutionLogsToSignal")
+
+  @@index([traderId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model CopiedTrade {
+  id              String       @id @default(cuid())
+  tradeSignalId   String
+  userId          String
+  clientId        String
+  symbol          String
+  side            OrderSide
+  quantity        Int
+  limitPrice      Float?
+  stopLoss        Float?
+  target          Float?
+  status          SignalStatus @default(ACTIVE)
+  executedPrice   Float?
+  executedAt      DateTime?
+  closedAt        DateTime?
+  PnL             Float?       // Profit and Loss
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  // Relations
+  tradeSignal     TradeSignal  @relation(fields: [tradeSignalId], references: [id], onDelete: Cascade)
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client          Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([tradeSignalId])
+  @@index([userId])
+  @@index([clientId])
+  @@index([status])
+}
+
+// ============================================
+// BROKER OPERATIONS
+// ============================================
+
+enum OrderStatus {
+  PENDING
+  EXECUTED
+  PARTIALLY_FILLED
+  REJECTED
+  CANCELLED
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  brokerAccountId String
+  orderId         String      // Broker's order ID
+  symbol          String
+  side            OrderSide
+  quantity        Int
+  price           Float?
+  status          OrderStatus @default(PENDING)
+  filledQuantity  Int         @default(0)
+  executedPrice   Float?
+  notes           String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  // Relations
+  brokerAccount   BrokerAccount @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([brokerAccountId, orderId])
+  @@index([brokerAccountId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Position {
+  id              String   @id @default(cuid())
+  brokerAccountId String
+  symbol          String
+  quantity        Int
+  averagePrice    Float
+  currentPrice    Float
+  PnL             Float
+  PnLPercentage   Float
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  brokerAccount   BrokerAccount @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([brokerAccountId, symbol])
+  @@index([brokerAccountId])
+}
+
+model Holding {
+  id              String   @id @default(cuid())
+  brokerAccountId String
+  symbol          String
+  quantity        Int
+  averagePrice    Float
+  currentPrice    Float
+  value           Float
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  brokerAccount   BrokerAccount @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([brokerAccountId, symbol])
+  @@index([brokerAccountId])
+}
+
+// ============================================
+// BROKER SESSIONS & OAUTH
+// ============================================
+
+enum BrokerSessionStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+model BrokerSession {
+  id              String                  @id @default(cuid())
+  brokerAccountId String
+  brokerType      BrokerType
+  accessToken     String                  // Encrypted
+  refreshToken    String?                 // Encrypted, nullable for some brokers
+  tokenExpiresAt  DateTime
+  sessionData     String?                 // JSON: additional broker-specific session data
+  status          BrokerSessionStatus     @default(ACTIVE)
+  lastRefreshedAt DateTime                @default(now())
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  // Relations
+  brokerAccount   BrokerAccount           @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([brokerAccountId])
+  @@index([brokerAccountId])
+  @@index([status])
+  @@index([tokenExpiresAt])
+}
+
+// ============================================
+// ORDER EXECUTION
+// ============================================
+
+enum ExecutionStatus {
+  PENDING
+  EXECUTING
+  EXECUTED
+  FAILED
+  REJECTED
+  CANCELLED
+}
+
+model OrderExecution {
+  id              String            @id @default(cuid())
+  brokerAccountId String
+  brokerOrderId   String?           // Broker's order ID after placement
+  symbol          String
+  side            OrderSide
+  quantity        Int
+  price           Float?
+  orderType       String            // "LIMIT", "MARKET"
+  status          ExecutionStatus   @default(PENDING)
+  filledQuantity  Int               @default(0)
+  averagePrice    Float?
+  errorMessage    String?
+  executedAt      DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  // Relations
+  brokerAccount   BrokerAccount     @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+
+  @@index([brokerAccountId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ============================================
+// COPY TRADE EXECUTION
+// ============================================
+
+model CopyTradeExecution {
+  id                  String            @id @default(cuid())
+  signalId            String
+  traderId            String
+  clientId            String
+  brokerAccountId     String
+  symbol              String
+  side                OrderSide
+  signalQuantity      Int
+  executionQuantity   Int               // Adjusted based on risk management
+  signalPrice         Float?
+  executionPrice      Float?
+  status              ExecutionStatus   @default(PENDING)
+  brokerOrderId       String?
+  errorMessage        String?
+  riskPercentage      Float             // Capital percentage used
+  executedAt          DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  // Relations
+  tradeSignal         TradeSignal       @relation("CopyTradeExecutionToSignal", fields: [signalId], references: [id], onDelete: Cascade)
+  trader              Trader            @relation(fields: [traderId], references: [id], onDelete: Cascade)
+  client              Client            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  brokerAccount       BrokerAccount     @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+
+  @@index([signalId])
+  @@index([traderId])
+  @@index([clientId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ============================================
+// BROKER SYNC LOGS
+// ============================================
+
+enum SyncType {
+  HOLDINGS
+  POSITIONS
+  ORDERS
+  BALANCE
+  PROFILE
+}
+
+model BrokerSyncLog {
+  id              String            @id @default(cuid())
+  brokerAccountId String
+  syncType        SyncType
+  status          String            // "SUCCESS", "FAILED"
+  itemsCount      Int               @default(0)
+  errorMessage    String?
+  executedAt      DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  // Relations
+  brokerAccount   BrokerAccount     @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+
+  @@index([brokerAccountId])
+  @@index([syncType])
+  @@index([executedAt])
+}
+
+// ============================================
+// SIGNAL EXECUTION LOGS
+// ============================================
+
+model SignalExecutionLog {
+  id              String              @id @default(cuid())
+  signalId        String
+  traderId        String
+  totalFollowers  Int                 @default(0)
+  successCount    Int                 @default(0)
+  failureCount    Int                 @default(0)
+  status          String              // "PENDING", "IN_PROGRESS", "COMPLETED", "FAILED"
+  errorMessage    String?
+  executionDuration Int               // Duration in milliseconds
+  startedAt       DateTime            @default(now())
+  completedAt     DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  // Relations
+  tradeSignal     TradeSignal         @relation("SignalExecutionLogsToSignal", fields: [signalId], references: [id], onDelete: Cascade)
+  trader          Trader              @relation(fields: [traderId], references: [id], onDelete: Cascade)
+
+  @@index([signalId])
+  @@index([traderId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ============================================
+// AUDIT & LOGS
+// ============================================
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String   // e.g., "SIGNAL_CREATED", "TRADE_EXECUTED"
+  entity    String   // e.g., "TRADE_SIGNAL", "USER"
+  entityId  String
+  details   String?  // JSON stringified details
+  createdAt DateTime @default(now())
+
+  // Relations
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model MasterConfig {
+  id          Int      @id @default(autoincrement())
+  brokerName  String   @unique @default("ZERODHA")
+  apiKey      String
+  apiSecret   String
+  accessToken String?
+  updatedAt   DateTime @default(now()) @updatedAt
+}
