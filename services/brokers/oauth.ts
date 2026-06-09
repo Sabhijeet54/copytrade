@@ -20,9 +20,10 @@ export type BrokerClientCredentials = {
   apiSecret?: string | null;
 };
 
-function getRedirectUri(): string {
+function getRedirectUri(brokerType?: BrokerType): string {
   const appUrl = process.env.APP_URL || process.env.NEXTAUTH_URL || 'http://localhost:3000';
-  return `${appUrl}/api/v1/auth/callback`;
+  const broker = (brokerType || BrokerType.ZERODHA).toLowerCase();
+  return `${appUrl}/api/brokers/callback/${broker}`;
 }
 
 function getStateSecret(): string {
@@ -63,7 +64,7 @@ export function buildAuthorizationUrl(
   state: string,
   credentials: BrokerClientCredentials
 ): string {
-  const redirectUri = encodeURIComponent(getRedirectUri());
+  const redirectUri = encodeURIComponent(getRedirectUri(brokerType));
   const cfg = credentials;
 
   if (!cfg.apiKey) {
@@ -132,7 +133,7 @@ export async function exchangeBrokerToken(
   credentials: BrokerClientCredentials
 ): Promise<BrokerTokenResult> {
   const cfg = credentials;
-  const redirectUri = getRedirectUri();
+  const redirectUri = getRedirectUri(brokerType);
 
   switch (brokerType) {
     case BrokerType.ZERODHA: {

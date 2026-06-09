@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { DeleteAccountButton } from '@/components/auth/DeleteAccountButton';
 
 const navigationItems = {
   admin: [
@@ -169,7 +170,7 @@ export default function DashboardLayout({
         </nav>
 
         {/* Logout */}
-        <div className="p-6 border-t border-slate-700">
+        <div className="p-6 border-t border-slate-700 space-y-2">
           <button 
             onClick={handleLogout}
             className="w-full flex items-center gap-3 px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700/50 rounded-lg transition"
@@ -177,6 +178,10 @@ export default function DashboardLayout({
             <LogOut size={20} />
             <span className="font-medium">Logout</span>
           </button>
+          
+          <div className="pt-2">
+            <DeleteAccountButton />
+          </div>
         </div>
       </aside>
 

@@ -89,6 +89,7 @@ async function connectBroker() {
     if (!response.ok) {
       throw new Error(payload.error || 'Unable to start broker login');
     }
+    console.log('Redirecting to broker login:', payload.url);
     window.location.href = payload.url;
 
     setBusy(null);

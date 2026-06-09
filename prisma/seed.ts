@@ -1,7 +1,23 @@
 // prisma/seed.ts
 
+import * as dotenv from 'dotenv';
+dotenv.config({ path: '.env.local' });
+
 import { PrismaClient, Role, BrokerType, OrderSide } from "@prisma/client";
-import { hashPassword } from "@/lib/utils/password";
+
+// Import from direct path instead of @ alias for seed execution
+import * as crypto from 'crypto';
+import { promisify } from 'util';
+
+// Simple password hashing function for seed
+async function hashPassword(password: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, 'salt', 64, (err, derivedKey) => {
+      if (err) reject(err);
+      resolve(derivedKey.toString('hex'));
+    });
+  });
+}
 
 const prisma = new PrismaClient();
 
@@ -92,6 +108,33 @@ async function main() {
     include: { trader: true },
   });
   console.log("✅ Trader 2 created:", trader2.email);
+
+  // Create Test Trader (User's account)
+  const testTraderPassword = await hashPassword("Test@123");
+  const testTrader = await prisma.user.create({
+    data: {
+      email: "Sabhijeet548@gmail.com",
+      password: testTraderPassword,
+      name: "Abhijeet Rathore",
+      role: Role.TRADER,
+      avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=abhijeet",
+      phone: "+91-9999999999",
+      isActive: true,
+      trader: {
+        create: {
+          bio: "Platform creator and test trader",
+          experience: "10+ years",
+          winRate: 68.0,
+          totalTrades: 200,
+          totalReturnPercentage: 120.5,
+          isVerified: true,
+          rating: 4.7,
+        },
+      },
+    },
+    include: { trader: true },
+  });
+  console.log("✅ Test Trader created:", testTrader.email);
 
   // Create Clients
   const client1Password = await hashPassword("Client@123");

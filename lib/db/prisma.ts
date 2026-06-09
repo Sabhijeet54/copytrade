@@ -7,7 +7,6 @@ const globalForPrisma = global as unknown as { prisma: PrismaClient | null };
 
 function getPrismaClient() {
   if (globalForPrisma.prisma) {
-    return globalForPrisma.prisma;
   }
 
   // Create the adapter with PrismaPg (handles connection pooling internally)

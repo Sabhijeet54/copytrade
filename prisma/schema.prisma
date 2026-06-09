@@ -88,6 +88,7 @@ model Trader {
   tradeSignals          TradeSignal[]
   copyTradeExecutions   CopyTradeExecution[]
   signalExecutionLogs   SignalExecutionLog[]
+  traderOrders          TraderOrder[]
 
   @@index([userId])
   @@index([winRate])
@@ -115,6 +116,7 @@ model Client {
   copiedTrades    CopiedTrade[]
   copyTradeExecutions CopyTradeExecution[]
   copySettings    ClientCopySettings?
+  copiedOrders    CopiedOrder[]
 
   @@index([userId])
 }
@@ -178,6 +180,8 @@ model BrokerAccount {
   orderExecutions OrderExecution[]
   copyTradeExecutions CopyTradeExecution[]
   brokerSyncLogs  BrokerSyncLog[]
+  traderOrders    TraderOrder[]
+  copiedOrders    CopiedOrder[]
 
   @@unique([userId, brokerType])
   @@index([userId])
@@ -546,6 +550,70 @@ model SignalExecutionLog {
 
   @@index([signalId])
   @@index([traderId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ============================================
+// TRADER ORDER TRACKING (Real Orders from Zerodha)
+// ============================================
+
+model TraderOrder {
+  id              String            @id @default(cuid())
+  traderId        String
+  brokerAccountId String
+  brokerOrderId   String            // Order ID from Zerodha
+  symbol          String            // e.g., "RELIANCE"
+  side            OrderSide         // BUY or SELL
+  quantity        Int
+  price           Float?
+  status          OrderStatus       // Order status from broker
+  filledQuantity  Int               @default(0)
+  averagePrice    Float?
+  errorMessage    String?
+  processedAt     DateTime?         // When system detected/processed this order for copying
+  lastSyncedAt    DateTime          @default(now())
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  // Relations
+  trader          Trader            @relation(fields: [traderId], references: [id], onDelete: Cascade)
+  brokerAccount   BrokerAccount     @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  copiedOrders    CopiedOrder[]
+
+  @@unique([traderId, brokerOrderId])
+  @@index([traderId])
+  @@index([status])
+  @@index([processedAt])
+  @@index([createdAt])
+}
+
+model CopiedOrder {
+  id              String            @id @default(cuid())
+  traderOrderId   String
+  clientId        String
+  brokerAccountId String
+  symbol          String
+  side            OrderSide
+  signalQuantity  Int               // Quantity from trader
+  executionQuantity Int             // Adjusted quantity based on risk
+  signalPrice     Float?
+  executionPrice  Float?
+  status          ExecutionStatus   @default(PENDING)
+  brokerOrderId   String?           // Order ID on client's broker
+  errorMessage    String?
+  riskPercentage  Float             // Capital % allocated
+  executedAt      DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  // Relations
+  traderOrder     TraderOrder       @relation(fields: [traderOrderId], references: [id], onDelete: Cascade)
+  client          Client            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  brokerAccount   BrokerAccount     @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+
+  @@index([traderOrderId])
+  @@index([clientId])
   @@index([status])
   @@index([createdAt])
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { BrokerType } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { BrokerFactory } from '@/services/brokers/factory';
@@ -39,20 +40,60 @@ export async function GET(
     const brokerType = parseBrokerType(broker);
     const url = new URL(request.url);
     const searchParams = url.searchParams;
+    const cookieStore = await cookies();
 
-    const state = searchParams.get('state');
+    // Log all callback details
+    console.log('[BROKER_CALLBACK] Zerodha OAuth callback received', {
+      broker,
+      brokerType,
+      requestToken: searchParams.get('request_token')?.substring(0, 20) + '...',
+      status: searchParams.get('status'),
+      action: searchParams.get('action'),
+    });
+
+    // Try to get state from URL params first (standard OAuth2 providers)
+    let state = searchParams.get('state');
+
+    // If state not in URL, try to get from HTTP-only cookie (Zerodha workaround)
+    // Zerodha doesn't return state parameter in callback, so we store it server-side
     if (!state) {
+      // Try to find broker_oauth_state cookie
+      // The cookie name pattern is broker_oauth_state_{brokerAccountId}
+      // We'll try common patterns and all available cookies
+      const allCookies = cookieStore.getAll();
+      console.log('[BROKER_CALLBACK] Looking for state in cookies. Available cookies:', allCookies.map(c => c.name));
+      
+      const oauthCookie = allCookies.find(c => c.name.startsWith('broker_oauth_state'));
+      
+      if (oauthCookie) {
+        state = oauthCookie.value;
+        // Clean up the cookie after reading
+        cookieStore.delete(oauthCookie.name);
+        console.log(`[BROKER_CALLBACK] ✅ State retrieved from cookie: ${oauthCookie.name}`);
+      } else {
+        console.warn('[BROKER_CALLBACK] ❌ No state cookie found');
+      }
+    } else {
+      console.log('[BROKER_CALLBACK] ✅ State retrieved from URL parameter');
+    }
+
+    if (!state) {
+      console.warn('[BROKER_CALLBACK] ❌ No state found in URL or cookies - redirecting with missing_state');
       return NextResponse.redirect(`${appUrl}/dashboard/client/brokers?status=failed&reason=missing_state`);
     }
 
     const payload = decodeOAuthState(state);
     if (!isStateFresh(payload.ts)) {
+      console.warn('[BROKER_CALLBACK] ❌ State expired', { age: Date.now() - payload.ts });
       return NextResponse.redirect(`${appUrl}/dashboard/client/brokers?status=failed&reason=expired_state`);
     }
 
     if (payload.brokerType !== brokerType) {
+      console.warn('[BROKER_CALLBACK] ❌ Broker type mismatch', { expected: brokerType, received: payload.brokerType });
       return NextResponse.redirect(`${appUrl}/dashboard/client/brokers?status=failed&reason=broker_mismatch`);
     }
+
+    console.log('[BROKER_CALLBACK] ✅ State validated successfully');
 
     const brokerAccount = await prisma.brokerAccount.findUnique({
       where: { id: payload.brokerAccountId },
@@ -65,16 +106,23 @@ export async function GET(
       return NextResponse.redirect(`${appUrl}/dashboard/client/brokers?status=failed&reason=invalid_broker_account`);
     }
 
-    const brokerData = await BrokerSessionManager.getBrokerAccountWithCredentials(
-      brokerAccount.id
-    );
+    // Get broker API credentials from MasterConfig (not from BrokerAccount)
+    // MasterConfig contains the app-level API credentials set by admin
+    const config = await prisma.masterConfig.findUnique({
+      where: { brokerName: 'ZERODHA' },
+    });
 
-    const apiKey = brokerData?.credentials?.apiKey;
-    const apiSecret = brokerData?.credentials?.apiSecret;
-
-    if (!apiKey || !apiSecret) {
-      throw new Error('Broker credentials are missing. Please verify broker credentials again.');
+    if (!config || !config.apiKey || !config.apiSecret) {
+      console.warn('[BROKER_CALLBACK] MasterConfig missing or incomplete', { brokerName: 'ZERODHA' });
+      throw new Error(
+        'Broker API configuration is missing. Please ask admin to save Master settings first.'
+      );
     }
+
+    const apiKey = config.apiKey;
+    const apiSecret = config.apiSecret;
+
+    console.log('[BROKER_CALLBACK] Using MasterConfig credentials', { apiKey: apiKey.substring(0, 10) + '...' });
 
     const tokenResult = await exchangeBrokerToken(brokerType, searchParams, {
       apiKey,
@@ -109,13 +157,21 @@ export async function GET(
       adapter.getPositions(),
     ]);
 
+    // Extract balance - Zerodha returns as object {cash, adhoc_margin, ...}
+    let balanceAmount: number = 0;
+    if (typeof funds.balance === 'object' && funds.balance !== null) {
+      balanceAmount = (funds.balance as any).cash || 0;
+    } else if (typeof funds.balance === 'number') {
+      balanceAmount = funds.balance;
+    }
+
     await prisma.$transaction(async (tx) => {
       await tx.brokerAccount.update({
         where: { id: brokerAccount.id },
         data: {
           brokerUserId: profile.userId,
           accountNumber: profile.userId,
-          balance: funds.balance,
+          balance: balanceAmount,
           isActive: true,
           connectedAt: new Date(),
         },

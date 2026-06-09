@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { SkeletonTable } from '@/components/ui/LoadingState';
 import { FollowerTradingPanel } from '@/components/trading/client/FollowerTradingPanel';
+import { CopiedTradesPanel } from '@/components/trading/client/CopiedTradesPanel';
 
 interface BrokerAccount {
   id: string;
@@ -163,25 +164,11 @@ export default function ClientDashboard() {
       </section>
 
       <section className="bg-slate-800 border border-slate-700 rounded-lg p-6">
-        <h2 className="text-xl font-semibold text-white">4. Recent Orders</h2>
-        {orders.length === 0 ? (
-          <div className="mt-3">
-            <p className="text-slate-400">No copy trade orders yet</p>
-          </div>
-        ) : (
-          <div className="mt-3 space-y-2">
-            {orders.slice(0, 5).map((order) => (
-              <div key={order.id} className="grid grid-cols-6 gap-2 bg-slate-700/40 rounded p-3 text-sm">
-                <span className="text-white font-semibold">{order.symbol}</span>
-                <span className="text-slate-300">{order.side}</span>
-                <span className="text-slate-300">Qty {order.executionQuantity}</span>
-                <span className="text-slate-300">{order.executionPrice ?? '-'}</span>
-                <span className="text-slate-300">{order.brokerOrderId || '-'}</span>
-                <span className="text-slate-300">{order.status}</span>
-              </div>
-            ))}
-          </div>
-        )}
+        <h2 className="text-xl font-semibold text-white">4. Copied  Trades</h2>
+        <p className="text-slate-400 text-sm mt-1">Track all orders copied from your assigned traders</p>
+        <div className="mt-4">
+          <CopiedTradesPanel />
+        </div>
       </section>
     </div>
   );

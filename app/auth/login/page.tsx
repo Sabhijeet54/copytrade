@@ -70,14 +70,6 @@ export default function LoginPage() {
           </div>
         )}
 
-        {/* Demo Credentials */}
-        <div className="mb-6 p-4 bg-blue-900/20 border border-blue-500/30 rounded-lg text-blue-300 text-sm">
-          <p className="font-medium mb-2">Demo Credentials:</p>
-          <p className="text-xs">Admin: admin@copytrade.dev / Admin@123</p>
-          <p className="text-xs">Trader: rajesh.trader@copytrade.dev / Trader@123</p>
-          <p className="text-xs">Client: arvind.client@copytrade.dev / Client@123</p>
-        </div>
-
         {/* Form */}
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           {/* Email */}
