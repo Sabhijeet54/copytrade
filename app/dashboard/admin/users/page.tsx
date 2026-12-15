@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Search, Filter, ChevronLeft, ChevronRight } from 'lucide-react';
 import { LoadingState, SkeletonTable } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { UserActions } from '@/components/admin/UserActions';
 
 interface User {
   id: string;
@@ -105,6 +106,7 @@ export default function AdminUsersPage() {
               <th className="px-6 py-4 text-left text-sm font-semibold text-slate-300">Role</th>
               <th className="px-6 py-4 text-left text-sm font-semibold text-slate-300">Status</th>
               <th className="px-6 py-4 text-left text-sm font-semibold text-slate-300">Joined</th>
+              <th className="px-6 py-4 text-left text-sm font-semibold text-slate-300">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -136,6 +138,13 @@ export default function AdminUsersPage() {
                 </td>
                 <td className="px-6 py-4 text-slate-400 text-sm">
                   {new Date(user.createdAt).toLocaleDateString()}
+                </td>
+                <td className="px-6 py-4">
+                  {user.role === 'ADMIN' ? (
+                    <span className="text-xs text-slate-500">Use Settings</span>
+                  ) : (
+                    <UserActions userId={user.id} name={user.name} onChanged={fetchUsers} />
+                  )}
                 </td>
               </tr>
             ))}

@@ -4,10 +4,11 @@ import { useEffect, useState } from 'react';
 import { Search, Filter, ChevronLeft, ChevronRight } from 'lucide-react';
 import { LoadingState, SkeletonTable } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { UserActions } from '@/components/admin/UserActions';
 
 interface TraderInfo {
   id: string;
-  user: { name: string; email: string };
+  user: { id: string; name: string; email: string };
   winRate: number;
   totalTrades: number;
   isVerified: boolean;
@@ -102,6 +103,7 @@ export default function AdminTradersPage() {
               <th className="px-6 py-4 text-left text-sm font-semibold text-slate-300">Trades</th>
               <th className="px-6 py-4 text-left text-sm font-semibold text-slate-300">Rating</th>
               <th className="px-6 py-4 text-left text-sm font-semibold text-slate-300">Verified</th>
+              <th className="px-6 py-4 text-left text-sm font-semibold text-slate-300">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -126,6 +128,9 @@ export default function AdminTradersPage() {
                   >
                     {trader.isVerified ? 'Verified' : 'Pending'}
                   </span>
+                </td>
+                <td className="px-6 py-4">
+                  <UserActions userId={trader.user.id} name={trader.user.name} onChanged={fetchTraders} />
                 </td>
               </tr>
             ))}

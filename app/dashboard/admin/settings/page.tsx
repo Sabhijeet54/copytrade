@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ChangeOwnPasswordForm } from '@/components/admin/ChangeOwnPasswordForm';
 
 export default function AdminSettingsPage() {
   const [enableSignups, setEnableSignups] = useState(true);
@@ -11,6 +12,14 @@ export default function AdminSettingsPage() {
       <div>
         <h1 className="text-3xl font-bold text-white">Admin Settings</h1>
         <p className="text-slate-400 mt-2">Platform-level operational controls</p>
+      </div>
+
+      <div className="bg-slate-800 border border-slate-700 rounded-lg p-6 space-y-4">
+        <div>
+          <h2 className="text-xl font-semibold text-white">Change Admin Password</h2>
+          <p className="text-sm text-slate-400 mt-1">Change your admin password any time. You need the current password.</p>
+        </div>
+        <ChangeOwnPasswordForm />
       </div>
 
       <div className="bg-slate-800 border border-slate-700 rounded-lg p-6 space-y-5">

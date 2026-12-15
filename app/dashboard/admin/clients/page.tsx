@@ -4,10 +4,11 @@ import { useEffect, useState } from 'react';
 import { Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import { LoadingState, SkeletonTable } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { UserActions } from '@/components/admin/UserActions';
 
 interface ClientInfo {
   id: string;
-  user: { name: string; email: string };
+  user: { id: string; name: string; email: string };
   totalInvested: number;
   totalReturns: number;
   portfolioValue: number;
@@ -84,6 +85,7 @@ export default function AdminClientsPage() {
               <th className="px-6 py-4 text-left text-sm font-semibold text-slate-300">Total Invested</th>
               <th className="px-6 py-4 text-left text-sm font-semibold text-slate-300">Returns</th>
               <th className="px-6 py-4 text-left text-sm font-semibold text-slate-300">Portfolio Value</th>
+              <th className="px-6 py-4 text-left text-sm font-semibold text-slate-300">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -99,6 +101,9 @@ export default function AdminClientsPage() {
                 </td>
                 <td className="px-6 py-4 text-white font-semibold">
                   ₹{client.portfolioValue?.toLocaleString('en-IN') || '0'}
+                </td>
+                <td className="px-6 py-4">
+                  <UserActions userId={client.user.id} name={client.user.name} onChanged={fetchClients} />
                 </td>
               </tr>
             ))}
